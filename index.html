@@ -68,12 +68,39 @@
         .ticker-content { display: inline-block; animation: marquee 30s linear infinite; padding-left: 100%; }
         .ticker-content:hover { animation-play-state: paused; }
         @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+
+        /* SVG Map */
+        #bd-map path.district { stroke: #ffffff; stroke-width: 0.8; cursor: pointer; transition: fill 0.25s ease, opacity 0.25s ease; outline: none; }
+        #bd-map path.district:hover, #bd-map path.district:focus-visible { stroke: #111827; stroke-width: 1.4; }
+        #bd-map path.district.selected { stroke: #111827; stroke-width: 2; }
+        #bd-map.dim path.district:not(.in-focus) { opacity: 0.25; }
+        #bd-map path.district.pop { animation: pop 0.45s ease; transform-box: fill-box; transform-origin: center; }
+        @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+        .map-mode-btn.active { background: #ffffff; color: #ff5533; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+        .map-mode-btn:not(.active) { color: #6b7280; }
+        details > summary::-webkit-details-marker { display: none; }
+
+        /* Trending */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { scrollbar-width: none; }
+        .trend-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 0.7s ease; pointer-events: none; }
+        .trend-slide.active { opacity: 1; pointer-events: auto; }
+        .trend-slide img { transition: transform 6s ease; }
+        .trend-slide.active img { transform: scale(1.06); }
+        .trend-bar > span { display: block; height: 100%; width: 0; background: #fff; }
+        .trend-bar.done > span { width: 100%; }
+        .trend-bar.running > span { animation: fillbar var(--dur, 6s) linear forwards; }
+        #trend-feature:hover .trend-bar.running > span { animation-play-state: paused; }
+        @keyframes fillbar { from { width: 0; } to { width: 100%; } }
+        .trend-chip.active { background: #111827; color: #fff; border-color: #111827; }
+        .img-fallback { background: linear-gradient(135deg, #ff5533, #7c2d12); }
+        @media (prefers-reduced-motion: reduce) { .trend-slide img, .trend-slide.active img { transition: none; transform: none; } }
     </style>
 </head>
 <body class="bg-white text-slate-800 flex flex-col min-h-screen">
 
     <nav class="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm backdrop-blur-md bg-white/90">
-        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+        <div class="container mx-auto px-4 py-3 flex flex-wrap gap-y-3 justify-between items-center">
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 flex items-center justify-center bg-gray-50 rounded-full border border-gray-100 shadow-sm p-1">
                     <svg viewBox="0 0 100 100" class="w-full h-full text-[#ff5533] fill-current">
@@ -85,7 +112,7 @@
                     <span class="text-[10px] uppercase tracking-widest text-[#ff5533] font-semibold mt-1">64 districts, infinite stories</span>
                 </div>
             </div>
-            <div class="flex gap-2 text-sm font-medium">
+            <div class="flex gap-2 text-sm font-medium w-full sm:w-auto overflow-x-auto no-scrollbar whitespace-nowrap">
                 <button onclick="switchPage('map')" id="nav-map" class="px-4 py-2 rounded-full transition bg-[#ff5533] text-white shadow-sm hover:shadow-md">Tracker</button>
                 <button onclick="switchPage('info')" id="nav-info" class="px-4 py-2 rounded-full text-gray-600 hover:bg-gray-100 transition">Districts</button>
                 <button onclick="switchPage('news')" id="nav-news" class="px-4 py-2 rounded-full text-gray-600 hover:bg-gray-100 transition">News</button>
@@ -98,51 +125,108 @@
 
     <main class="flex-grow container mx-auto px-4 py-8 relative">
         
-        <div id="page-map" class="animate-fade-in flex flex-col gap-10">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 h-auto md:h-[500px]">
-                <div class="bg-white rounded-2xl p-8 shadow-sm border border-gray-100 flex flex-col items-center justify-center text-center h-full">
-                    <div class="w-20 h-20 rounded-full bg-orange-50 flex items-center justify-center mb-6">
-                        <i class="fa-solid fa-trophy text-4xl text-[#ff5533]"></i>
-                    </div>
-                    <h2 class="text-2xl font-bold text-gray-900 mb-2 uppercase tracking-wide">Exploration Score</h2>
-                    <div class="flex items-baseline gap-1 mb-2">
-                        <span id="score-percent" class="text-7xl font-extrabold text-[#ff5533]">0</span>
-                        <span class="text-3xl font-bold text-gray-400">%</span>
-                    </div>
-                    <p class="text-gray-500 mb-8 text-lg">You've visited <span id="score-count" class="font-bold text-gray-800">0</span> / 64 districts</p>
-                    <div class="w-3/4 bg-gray-100 rounded-full h-4 overflow-hidden shadow-inner">
-                        <div id="progress-bar" class="bg-[#ff5533] h-4 rounded-full transition-all duration-1000 relative overflow-hidden" style="width: 0%">
-                            <div class="absolute inset-0 bg-white/20 w-full h-full animate-pulse"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col h-full overflow-hidden">
-                    <div class="p-6 border-b border-gray-100 bg-gray-50 flex justify-between items-center flex-shrink-0">
+        <div id="page-map" class="animate-fade-in flex flex-col gap-12">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Interactive SVG map -->
+                <section class="lg:col-span-7 bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col overflow-hidden">
+                    <div class="p-5 border-b border-gray-100 flex flex-wrap gap-3 justify-between items-center">
                         <div>
-                            <h3 class="font-bold text-gray-800 text-lg">Select Districts</h3>
-                            <p class="text-xs text-gray-500">Mark the places you have visited</p>
+                            <h2 class="font-bold text-gray-900 text-lg">Your Bangladesh Map</h2>
+                            <p class="text-xs text-gray-500" id="map-hint">Tap a district to mark it as visited</p>
                         </div>
-                        <button onclick="clearAll()" class="text-xs text-red-500 hover:text-red-700 font-medium px-3 py-1.5 rounded-md hover:bg-red-50 transition border border-transparent hover:border-red-100">Reset All</button>
+                        <div class="flex bg-gray-100 rounded-full p-1 text-xs font-semibold" role="group" aria-label="Map click mode">
+                            <button id="mode-mark" onclick="setMapMode('mark')" class="map-mode-btn px-3 py-1.5 rounded-full transition"><i class="fa-solid fa-check mr-1"></i>Mark visited</button>
+                            <button id="mode-explore" onclick="setMapMode('explore')" class="map-mode-btn px-3 py-1.5 rounded-full transition"><i class="fa-solid fa-compass mr-1"></i>Explore</button>
+                        </div>
                     </div>
-                    <div class="overflow-y-auto flex-1 p-6 bg-white custom-scrollbar">
-                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2" id="district-checkbox-list"></div>
+                    <div id="map-wrap" class="relative flex-1 flex items-center justify-center bg-gradient-to-b from-sky-50/60 to-white px-2 py-4">
+                        <svg id="bd-map" class="w-full h-auto max-h-[620px]" role="img" aria-label="Map of Bangladesh's 64 districts"></svg>
+                        <div id="map-tooltip" class="pointer-events-none absolute z-20 hidden bg-gray-900 text-white text-xs rounded-lg px-3 py-2 shadow-xl whitespace-nowrap"></div>
                     </div>
-                </div>
+                    <div class="px-5 py-4 border-t border-gray-100 flex flex-wrap gap-2" id="map-legend"></div>
+                </section>
+
+                <!-- Score + selected district -->
+                <aside class="lg:col-span-5 flex flex-col gap-6">
+                    <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-11 h-11 rounded-full bg-orange-50 flex items-center justify-center"><i class="fa-solid fa-trophy text-xl text-[#ff5533]"></i></div>
+                                <div>
+                                    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Exploration Score</h3>
+                                    <p class="text-sm text-gray-500"><span id="score-count" class="font-bold text-gray-800">0</span> / 64 districts</p>
+                                </div>
+                            </div>
+                            <div class="flex items-baseline"><span id="score-percent" class="text-5xl font-extrabold text-[#ff5533]">0</span><span class="text-xl font-bold text-gray-400">%</span></div>
+                        </div>
+                        <div class="w-full bg-gray-100 rounded-full h-3 overflow-hidden mb-5">
+                            <div id="progress-bar" class="bg-[#ff5533] h-3 rounded-full transition-all duration-700" style="width: 0%"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-x-5 gap-y-3" id="division-progress"></div>
+                    </div>
+
+                    <div id="selected-card" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex-1">
+                        <div class="h-full flex flex-col items-center justify-center text-center text-gray-400 py-6">
+                            <i class="fa-solid fa-hand-pointer text-3xl mb-3 text-gray-300"></i>
+                            <p class="text-sm">Hover or tap a district on the map<br>to see what it's known for.</p>
+                        </div>
+                    </div>
+
+                    <details class="bg-white rounded-2xl border border-gray-100 shadow-sm group">
+                        <summary class="p-5 flex justify-between items-center cursor-pointer list-none">
+                            <span class="font-semibold text-gray-800 text-sm"><i class="fa-solid fa-list-check text-[#ff5533] mr-2"></i>Prefer a list?</span>
+                            <span class="flex items-center gap-3">
+                                <button onclick="event.preventDefault(); clearAll()" class="text-xs text-red-500 hover:text-red-700 font-medium px-3 py-1 rounded-md hover:bg-red-50 transition">Reset all</button>
+                                <i class="fa-solid fa-chevron-down text-gray-400 text-xs transition-transform group-open:rotate-180"></i>
+                            </span>
+                        </summary>
+                        <div class="max-h-[320px] overflow-y-auto px-5 pb-5">
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2" id="district-checkbox-list"></div>
+                        </div>
+                    </details>
+                </aside>
             </div>
 
-            <div class="w-full pt-8 pb-4 border-t border-gray-100">
-                <div class="flex justify-between items-end mb-6">
+            <!-- Trending stories -->
+            <section class="w-full">
+                <div class="flex flex-wrap gap-4 justify-between items-end mb-6">
                     <div>
-                        <h2 class="text-2xl font-bold text-gray-900">Trending Stories</h2>
-                        <p class="text-sm text-gray-500">Visual highlights from across Bangladesh</p>
+                        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#ff5533] mb-1">
+                            <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#ff5533] opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-[#ff5533]"></span></span>
+                            Trending this week
+                        </div>
+                        <h2 class="text-3xl font-extrabold text-gray-900">Stories from the 64</h2>
                     </div>
-                    <button onclick="switchPage('news')" class="group flex items-center gap-2 text-[#ff5533] font-bold text-sm hover:bg-orange-50 px-4 py-2 rounded-full transition">
-                        Visit News Portal <i class="fa-solid fa-arrow-right transform group-hover:translate-x-1 transition-transform"></i>
+                    <div class="flex flex-wrap gap-2" id="trend-filters"></div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-7 relative h-[440px] rounded-2xl overflow-hidden shadow-md group bg-gray-900" id="trend-feature"></div>
+                    <ol class="lg:col-span-5 flex flex-col divide-y divide-gray-100 bg-white rounded-2xl border border-gray-100 shadow-sm" id="trend-ranked"></ol>
+                </div>
+
+                <div class="mt-8">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-gray-800">More from across the country</h3>
+                        <div class="flex gap-2">
+                            <button onclick="scrollRail(-1)" aria-label="Scroll left" class="w-9 h-9 rounded-full border border-gray-200 hover:bg-gray-50 text-gray-600"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+                            <button onclick="scrollRail(1)" aria-label="Scroll right" class="w-9 h-9 rounded-full border border-gray-200 hover:bg-gray-50 text-gray-600"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+                        </div>
+                    </div>
+                    <div id="trend-rail" class="flex gap-4 overflow-x-auto snap-x snap-mandatory pb-3 no-scrollbar"></div>
+                </div>
+
+                <div class="mt-6 text-center">
+                    <button onclick="switchPage('news')" class="group inline-flex items-center gap-2 text-[#ff5533] font-bold text-sm hover:bg-orange-50 px-5 py-2.5 rounded-full transition border border-orange-100">
+                        Visit News Portal <i class="fa-solid fa-arrow-right group-hover:translate-x-1 transition-transform"></i>
                     </button>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="dashboard-news-gallery"></div>
-            </div>
+            </section>
+        </div>
+
+        <!-- Story reader modal -->
+        <div id="story-modal" class="modal-overlay fixed inset-0 z-[110] flex items-center justify-center bg-gray-900/80 backdrop-blur-sm p-4">
+            <article class="modal-content bg-white w-full max-w-2xl max-h-[90vh] rounded-2xl shadow-2xl overflow-y-auto relative" id="story-body"></article>
         </div>
 
         <div id="page-info" class="hidden animate-fade-in relative">
@@ -285,6 +369,7 @@
         </div>
     </footer>
 
+    <script src="assets/bd-districts.js"></script>
     <script>
         // Data: 64 Districts
         const districtsData = [
@@ -355,12 +440,21 @@
         ];
 
         // GLOBAL NEWS DATA
+        // Images: Wikimedia Commons (resized via Special:FilePath)
+        const wm = (file) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=900`;
         const newsData = [
-            { div: "Chittagong", type: "Policy", title: "New Saint Martin's Guidelines", date: "Oct 15", desc: "Eco-tourism limits set for overnight stays to protect coral reefs.", img: "https://images.unsplash.com/photo-1548674998-3490792ebaf3?q=80&w=600&auto=format&fit=crop" },
-            { div: "Chittagong", type: "Transport", title: "Dhaka-Cox's Bazar Train Update", date: "Oct 10", desc: "Two new non-stop intercity trains added for winter season.", img: "https://images.unsplash.com/photo-1474487548417-781cb714d22d?q=80&w=600&auto=format&fit=crop" },
-            { div: "Sylhet", type: "Nature", title: "Ratargul Forest Reopens", date: "Oct 08", desc: "Swamp forest open with new safety rules after seasonal maintenance.", img: "https://images.unsplash.com/photo-1627918499317-096730626306?q=80&w=600&auto=format&fit=crop" },
-            { div: "Khulna", type: "Culture", title: "Sundarbans Festival 2026", date: "Oct 12", desc: "Annual mangrove festival to feature folk music and boat races.", img: "https://images.unsplash.com/photo-1549423730-10492cb46a95?q=80&w=600&auto=format&fit=crop" },
-            { div: "Dhaka", type: "Food", title: "Puran Dhaka Food Fest", date: "Sep 28", desc: "A week-long celebration of authentic biryani heritage.", img: "https://images.unsplash.com/photo-1603352778799-6c3df9fb913f?q=80&w=600&auto=format&fit=crop" }
+            { id: 1, district: "Cox's Bazar", div: "Chittagong", type: "Policy", title: "New Saint Martin's Guidelines", date: "Oct 15", views: 48200, trend: 64, read: 3, desc: "Eco-tourism limits set for overnight stays to protect coral reefs.", body: "Visitors to Saint Martin's Island will face a cap on overnight stays this season as authorities move to protect the country's only coral island. Day trips continue, but tour operators must register guests in advance.\n\nConservation groups say the reef has shown early signs of recovery since the last restrictions, and the new rules aim to keep that momentum going.", img: wm("Saint_Martin's_Island.jpg") },
+            { id: 2, district: "Sylhet", div: "Sylhet", type: "Nature", title: "Ratargul Swamp Forest Reopens", date: "Oct 08", views: 39100, trend: 41, read: 4, desc: "The freshwater swamp forest is open again with new boating safety rules.", body: "After seasonal maintenance, boats are once again gliding between the half-submerged trees of Ratargul. Life jackets are now mandatory and boat numbers are limited at peak hours.\n\nThe best light is early morning, when mist sits low over the water.", img: wm("Ratargul_Swamp_Forest.jpg") },
+            { id: 3, district: "Khulna", div: "Khulna", type: "Culture", title: "Sundarbans Festival 2026", date: "Oct 12", views: 35700, trend: 28, read: 5, desc: "Annual mangrove festival brings folk music, boat races and craft fairs.", body: "The Sundarbans Festival returns with a week of Jari and Bhatiali performances, honey-collector stories and traditional boat races on the Rupsha.\n\nForest permits for guided tours open alongside the festival, so book early.", img: wm("Sundarbans.jpg") },
+            { id: 4, district: "Rangamati", div: "Chittagong", type: "Nature", title: "Cloud Season Peaks at Sajek Valley", date: "Oct 05", views: 31800, trend: 52, read: 3, desc: "A sea of clouds is rolling over the hills — here's when to catch it.", body: "Sajek's famous cloud carpet is at its thickest right now. Arrive the evening before and walk up to Konglak Para before sunrise for the clearest view.\n\nRoads from Khagrachhari run with army escorts at set times, so plan around them.", img: wm("Sajek_Valley.jpg") },
+            { id: 5, district: "Dhaka", div: "Dhaka", type: "Food", title: "Puran Dhaka Food Fest", date: "Sep 28", views: 27400, trend: 19, read: 4, desc: "A week-long celebration of Old Dhaka's biryani and bakarkhani heritage.", body: "The lanes around Lalbagh Fort fill with stalls serving kacchi, bakarkhani, borhani and Nazira Bazar's famous kebabs.\n\nGo hungry, go late, and follow the queues — they rarely lie.", img: wm("Lalbagh_Fort.jpg") },
+            { id: 6, district: "Munshiganj", div: "Dhaka", type: "Transport", title: "Padma Rail Link Cuts Travel Times", date: "Oct 10", views: 24900, trend: 33, read: 2, desc: "New intercity services make the southwest a day trip from Dhaka.", body: "Trains across the Padma Bridge now connect Dhaka with Jessore and Khulna in a fraction of the old time.\n\nWeekend services sell out fast; tickets open ten days ahead.", img: wm("Padma_Bridge.jpg") },
+            { id: 7, district: "Sylhet", div: "Sylhet", type: "Nature", title: "Jaflong's Crystal Waters Return", date: "Oct 02", views: 21300, trend: 12, read: 3, desc: "Winter brings clear water and calm currents to the Piyain river.", body: "As the monsoon fades, the Piyain turns glassy and stone-collecting boats return. It's the best time for photographers and families.\n\nThe Khasia villages and betel-leaf gardens nearby make a good afternoon walk.", img: wm("Jaflong.jpg") },
+            { id: 8, district: "Naogaon", div: "Rajshahi", type: "Heritage", title: "Paharpur Vihara Lights Up at Night", date: "Sep 30", views: 18600, trend: 47, read: 3, desc: "The UNESCO site opens for evening visits for the first time.", body: "Somapura Mahavihara, one of the largest Buddhist monasteries south of the Himalayas, now has evening hours with soft lighting along the terracotta walls.\n\nThe on-site museum stays open late on weekends.", img: wm("Paharpur_Buddhist_Vihara.jpg") },
+            { id: 9, district: "Patuakhali", div: "Barisal", type: "Nature", title: "Kuakata: Sunrise and Sunset on One Beach", date: "Sep 25", views: 16200, trend: 9, read: 2, desc: "Why the 'Daughter of the Sea' is winning back weekend travellers.", body: "Kuakata remains one of the few beaches where you can watch the sun both rise and set over the sea.\n\nRent a motorbike to reach Gangamati at dawn and the Lebur Bon mangroves by evening.", img: wm("Kuakata_sea_beach.jpg") },
+            { id: 10, district: "Chandpur", div: "Chittagong", type: "Food", title: "Hilsa Season Draws Food Lovers to Chandpur", date: "Sep 20", views: 14800, trend: 22, read: 3, desc: "The river confluence town is the place for fresh ilish right now.", body: "Boats unload the day's catch at Boro Station ghat every morning, and riverside eateries fry it within the hour.\n\nTry shorshe ilish and ilish paturi, and watch the sunset at the Mohona where three rivers meet.", img: wm("Hilsa_fish.jpg") },
+            { id: 11, district: "Bagerhat", div: "Khulna", type: "Heritage", title: "Sixty Dome Mosque Restoration Complete", date: "Sep 18", views: 12100, trend: 15, read: 4, desc: "Conservation work at the 15th-century mosque wraps up.", body: "Restorers have finished repairing the brickwork and drainage at Shat Gombuj Mosque, the centrepiece of the Mosque City of Bagerhat.\n\nCombine it with Khan Jahan Ali's tomb and the crocodile pond nearby.", img: wm("Sixty_Dome_Mosque,_Bagerhat.jpg") },
+            { id: 12, district: "Bandarban", div: "Chittagong", type: "Nature", title: "Nilgiri Opens New Trekking Trails", date: "Sep 12", views: 10400, trend: 31, read: 3, desc: "Fresh routes link hilltop resorts with Mro villages.", body: "Three new marked trails start near Nilgiri and descend through Mro villages to the Sangu river.\n\nLocal guides are required and can be booked at the tourist centre.", img: wm("Nilgiri,_Bandarban.jpg") }
         ];
 
         let divisions = ["Dhaka", "Chittagong", "Sylhet", "Rajshahi", "Khulna", "Barisal", "Rangpur", "Mymensingh"];
@@ -369,8 +463,9 @@
         document.addEventListener('DOMContentLoaded', () => {
             initInfoPage();
             initDistrictList();
+            initMap();
             initNewsPortal();
-            initDashboardGallery(); 
+            initTrending();
             document.getElementById('year').textContent = new Date().getFullYear();
             loadState();
             document.getElementById('search-input').addEventListener('input', (e) => initInfoPage(e.target.value));
@@ -388,31 +483,334 @@
             btn.classList.add('bg-[#ff5533]', 'text-white', 'shadow-sm');
         }
         
-        function initDashboardGallery() {
-            const gallery = document.getElementById('dashboard-news-gallery');
-            gallery.innerHTML = "";
-            newsData.slice(0, 3).forEach(news => {
-                gallery.innerHTML += `
-                    <div class="relative h-64 rounded-2xl overflow-hidden cursor-pointer group shadow-md" onclick="switchPage('news')">
-                        <img src="${news.img}" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110">
-                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
-                        <div class="absolute bottom-0 left-0 p-5 w-full">
-                            <span class="bg-[#ff5533] text-white text-[10px] font-bold px-2 py-0.5 rounded mb-2 inline-block">${news.type}</span>
-                            <h3 class="text-white font-bold text-lg leading-tight mb-1 group-hover:text-orange-200 transition">${news.title}</h3>
-                            <p class="text-gray-300 text-xs line-clamp-2">${news.desc}</p>
+        // --- SHARED HELPERS ---
+        const divColors = {
+            Dhaka:      { base: "#ef4444", light: "#fee2e2" },
+            Chittagong: { base: "#16a34a", light: "#dcfce7" },
+            Sylhet:     { base: "#0d9488", light: "#ccfbf1" },
+            Rajshahi:   { base: "#d97706", light: "#fef3c7" },
+            Khulna:     { base: "#ea580c", light: "#ffedd5" },
+            Barisal:    { base: "#2563eb", light: "#dbeafe" },
+            Rangpur:    { base: "#9333ea", light: "#f3e8ff" },
+            Mymensingh: { base: "#db2777", light: "#fce7f3" }
+        };
+        const fmtViews = (n) => n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
+        const imgTag = (src, cls, alt = "") => `<img src="${src}" alt="${alt}" loading="lazy" class="${cls}" onerror="this.onerror=null;this.removeAttribute('src');this.classList.add('img-fallback')">`;
+        const byTrending = () => [...newsData].sort((a, b) => b.views - a.views);
+
+        // --- INTERACTIVE SVG MAP ---
+        let mapMode = 'mark';
+        let selectedDistrictId = null;
+
+        function initMap() {
+            const svg = document.getElementById('bd-map');
+            if (typeof BD_DISTRICT_SHAPES === 'undefined') {
+                svg.outerHTML = '<p class="text-sm text-gray-400 py-20">Map data failed to load.</p>';
+                return;
+            }
+            svg.setAttribute('viewBox', BD_MAP_VIEWBOX);
+            const NS = 'http://www.w3.org/2000/svg';
+            districtsData.forEach(dist => {
+                const shape = BD_DISTRICT_SHAPES[dist.name];
+                if (!shape) return;
+                const p = document.createElementNS(NS, 'path');
+                p.setAttribute('d', shape.d);
+                p.setAttribute('class', 'district');
+                p.setAttribute('id', `map-${dist.id}`);
+                p.setAttribute('tabindex', '0');
+                p.setAttribute('role', 'button');
+                p.dataset.id = dist.id;
+                p.dataset.div = dist.div;
+                p.addEventListener('mouseenter', (e) => { showTooltip(dist, e); renderSelectedCard(dist.id); });
+                p.addEventListener('mousemove', (e) => moveTooltip(e));
+                p.addEventListener('mouseleave', hideTooltip);
+                p.addEventListener('focus', () => renderSelectedCard(dist.id));
+                p.addEventListener('click', () => onDistrictClick(dist.id));
+                p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDistrictClick(dist.id); } });
+                svg.appendChild(p);
+            });
+
+            // Legend: hover/click a division to spotlight it
+            const legend = document.getElementById('map-legend');
+            legend.innerHTML = divisions.map(div => `
+                <button data-div="${div}" class="legend-chip flex items-center gap-1.5 text-xs font-medium text-gray-600 px-2.5 py-1 rounded-full border border-gray-200 hover:border-gray-400 transition">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:${divColors[div].base}"></span>${div}
+                </button>`).join('') +
+                `<span class="ml-auto flex items-center gap-3 text-[11px] text-gray-400">
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm border border-gray-200" style="background:#fee2e2"></span>Not yet</span>
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm" style="background:#ef4444"></span>Visited</span>
+                </span>`;
+            legend.querySelectorAll('.legend-chip').forEach(chip => {
+                chip.addEventListener('mouseenter', () => focusDivision(chip.dataset.div));
+                chip.addEventListener('mouseleave', () => focusDivision(null));
+                chip.addEventListener('focus', () => focusDivision(chip.dataset.div));
+                chip.addEventListener('blur', () => focusDivision(null));
+            });
+
+            setMapMode('mark');
+            paintMap();
+        }
+
+        function paintMap() {
+            districtsData.forEach(d => {
+                const p = document.getElementById(`map-${d.id}`);
+                if (!p) return;
+                const visited = visitedDistricts.has(d.id);
+                p.style.fill = visited ? divColors[d.div].base : divColors[d.div].light;
+                p.setAttribute('aria-label', `${d.name}, ${d.div} division${visited ? ', visited' : ''}`);
+                p.setAttribute('aria-pressed', visited);
+            });
+            renderDivisionProgress();
+            if (selectedDistrictId) renderSelectedCard(selectedDistrictId);
+        }
+
+        function onDistrictClick(id) {
+            selectedDistrictId = id;
+            document.querySelectorAll('#bd-map path.selected').forEach(p => p.classList.remove('selected'));
+            const p = document.getElementById(`map-${id}`);
+            p.classList.add('selected');
+            p.parentNode.appendChild(p); // bring outline to front
+            if (mapMode === 'explore') { openDistrictModal(id); return; }
+            toggleDistrict(id);
+            p.classList.remove('pop'); void p.getBBox(); p.classList.add('pop');
+            const d = districtsData.find(x => x.id === id);
+            showTooltip(d);
+        }
+
+        function setMapMode(mode) {
+            mapMode = mode;
+            document.getElementById('mode-mark').classList.toggle('active', mode === 'mark');
+            document.getElementById('mode-explore').classList.toggle('active', mode === 'explore');
+            document.getElementById('map-hint').textContent = mode === 'mark'
+                ? 'Tap a district to mark it as visited'
+                : 'Tap a district to open its map & details';
+        }
+
+        function focusDivision(div) {
+            const svg = document.getElementById('bd-map');
+            svg.classList.toggle('dim', !!div);
+            svg.querySelectorAll('path.district').forEach(p => p.classList.toggle('in-focus', p.dataset.div === div));
+        }
+
+        function showTooltip(d, e) {
+            const tip = document.getElementById('map-tooltip');
+            const visited = visitedDistricts.has(d.id);
+            tip.innerHTML = `<div class="font-bold text-sm">${d.name}</div>
+                <div class="text-gray-300">${d.div} Division · ${d.dist} km from Dhaka</div>
+                <div class="mt-1 ${visited ? 'text-green-300' : 'text-gray-400'}">${visited ? '<i class="fa-solid fa-circle-check"></i> Visited' : 'Not visited yet'}</div>`;
+            tip.classList.remove('hidden');
+            if (e) moveTooltip(e);
+        }
+        function moveTooltip(e) {
+            const wrap = document.getElementById('map-wrap').getBoundingClientRect();
+            const tip = document.getElementById('map-tooltip');
+            let x = e.clientX - wrap.left + 14, y = e.clientY - wrap.top + 14;
+            if (x + tip.offsetWidth > wrap.width - 8) x = e.clientX - wrap.left - tip.offsetWidth - 14;
+            if (y + tip.offsetHeight > wrap.height - 8) y = e.clientY - wrap.top - tip.offsetHeight - 14;
+            tip.style.left = x + 'px'; tip.style.top = y + 'px';
+        }
+        function hideTooltip() { document.getElementById('map-tooltip').classList.add('hidden'); }
+
+        function renderSelectedCard(id) {
+            const d = districtsData.find(x => x.id === id);
+            if (!d) return;
+            const visited = visitedDistricts.has(d.id);
+            const c = divColors[d.div];
+            const stories = newsData.filter(n => n.district === d.name);
+            document.getElementById('selected-card').innerHTML = `
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full" style="background:${c.light};color:${c.base}">${d.div} Division</span>
+                        <h3 class="text-2xl font-extrabold text-gray-900 mt-2">${d.name}</h3>
+                        <p class="text-xs text-gray-500"><i class="fa-solid fa-road mr-1"></i>${d.dist} km from Dhaka</p>
+                    </div>
+                    <button onclick="toggleDistrict(${d.id})" class="text-xs font-semibold px-3 py-1.5 rounded-full border transition ${visited ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100' : 'bg-white text-gray-600 border-gray-200 hover:border-[#ff5533] hover:text-[#ff5533]'}">
+                        ${visited ? '<i class="fa-solid fa-circle-check mr-1"></i>Visited' : '<i class="fa-regular fa-circle mr-1"></i>Mark visited'}
+                    </button>
+                </div>
+                <div class="space-y-3 text-sm text-gray-700">
+                    <div class="flex gap-2"><i class="fa-solid fa-utensils text-[#ff5533] mt-1 w-4"></i><span>${d.food}</span></div>
+                    <div class="flex gap-2"><i class="fa-solid fa-map-location-dot text-[#ff5533] mt-1 w-4"></i><span>${d.place}</span></div>
+                </div>
+                ${stories.length ? `<div class="mt-4 pt-4 border-t border-gray-100">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">Stories from here</p>
+                    ${stories.map(s => `<button onclick="openStory(${s.id})" class="block text-left text-sm font-semibold text-gray-800 hover:text-[#ff5533] transition mb-1"><i class="fa-solid fa-fire text-orange-400 mr-1 text-xs"></i>${s.title}</button>`).join('')}
+                </div>` : ''}
+                <button onclick="openDistrictModal(${d.id})" class="mt-5 w-full py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-sm font-semibold transition">
+                    View map & details <i class="fa-solid fa-arrow-right ml-1"></i>
+                </button>`;
+        }
+
+        function renderDivisionProgress() {
+            document.getElementById('division-progress').innerHTML = divisions.map(div => {
+                const all = districtsData.filter(d => d.div === div);
+                const seen = all.filter(d => visitedDistricts.has(d.id)).length;
+                const pct = Math.round(seen / all.length * 100);
+                return `<button class="text-left group" onmouseenter="focusDivision('${div}')" onmouseleave="focusDivision(null)">
+                    <div class="flex justify-between text-[11px] mb-1"><span class="font-semibold text-gray-600 group-hover:text-gray-900">${div}</span><span class="text-gray-400">${seen}/${all.length}</span></div>
+                    <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden"><div class="h-full rounded-full transition-all duration-500" style="width:${pct}%;background:${divColors[div].base}"></div></div>
+                </button>`;
+            }).join('');
+        }
+
+        // --- TRENDING STORIES ---
+        let trendFilter = 'All';
+        let trendIndex = 0;
+        let trendTimer = null;
+        const TREND_MS = 6000;
+
+        function initTrending() {
+            const cats = ['All', ...new Set(newsData.map(n => n.type))];
+            const f = document.getElementById('trend-filters');
+            f.innerHTML = cats.map(c => `<button data-cat="${c}" class="trend-chip px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-200 text-gray-600 hover:border-gray-400 transition">${c}</button>`).join('');
+            f.querySelectorAll('.trend-chip').forEach(b => b.addEventListener('click', () => { trendFilter = b.dataset.cat; renderTrending(); }));
+            renderTrending();
+        }
+
+        function trendingList() {
+            const list = byTrending();
+            return trendFilter === 'All' ? list : list.filter(n => n.type === trendFilter);
+        }
+
+        function renderTrending() {
+            document.querySelectorAll('.trend-chip').forEach(b => b.classList.toggle('active', b.dataset.cat === trendFilter));
+            const list = trendingList();
+            const featured = list.slice(0, 4);
+
+            // Featured carousel (top 4)
+            const feat = document.getElementById('trend-feature');
+            feat.innerHTML = featured.map((s, i) => `
+                <div class="trend-slide cursor-pointer" data-i="${i}" onclick="openStory(${s.id})">
+                    ${imgTag(s.img, 'absolute inset-0 w-full h-full object-cover', s.title)}
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-black/10"></div>
+                    <div class="absolute top-5 left-5 flex items-center gap-2">
+                        <span class="bg-[#ff5533] text-white text-xs font-extrabold px-2.5 py-1 rounded-md">#${i + 1}</span>
+                        <span class="bg-white/15 backdrop-blur text-white text-xs font-semibold px-2.5 py-1 rounded-md">${s.type}</span>
+                    </div>
+                    <div class="absolute bottom-0 left-0 right-0 p-6 md:p-8 text-white">
+                        <button onclick="event.stopPropagation(); jumpToDistrict('${s.district}')" class="text-xs font-semibold text-orange-200 hover:text-white mb-2 inline-flex items-center gap-1"><i class="fa-solid fa-location-dot"></i>${s.district}, ${s.div}</button>
+                        <h3 class="text-2xl md:text-3xl font-extrabold leading-tight mb-2">${s.title}</h3>
+                        <p class="text-sm text-gray-200 mb-4 max-w-xl line-clamp-2">${s.desc}</p>
+                        <div class="flex items-center gap-4 text-xs text-gray-300">
+                            <span><i class="fa-regular fa-eye mr-1"></i>${fmtViews(s.views)} reads</span>
+                            <span><i class="fa-regular fa-clock mr-1"></i>${s.read} min</span>
+                            <span class="text-green-300"><i class="fa-solid fa-arrow-trend-up mr-1"></i>${s.trend}%</span>
                         </div>
                     </div>
-                `;
-            });
+                </div>`).join('') + (featured.length > 1 ? `
+                <div class="absolute top-5 right-5 flex gap-1.5 z-10">
+                    ${featured.map((_, i) => `<button onclick="goTrend(${i})" aria-label="Story ${i + 1}" class="trend-bar w-8 h-1 rounded-full bg-white/30 overflow-hidden"><span></span></button>`).join('')}
+                </div>
+                <button onclick="goTrend(trendIndex - 1)" aria-label="Previous story" class="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur text-white opacity-0 group-hover:opacity-100 transition"><i class="fa-solid fa-chevron-left"></i></button>
+                <button onclick="goTrend(trendIndex + 1)" aria-label="Next story" class="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur text-white opacity-0 group-hover:opacity-100 transition"><i class="fa-solid fa-chevron-right"></i></button>` : '');
+            if (!featured.length) feat.innerHTML = '<div class="h-full flex items-center justify-center text-gray-400 text-sm">No stories in this category yet.</div>';
+
+            // Ranked list (top 5)
+            document.getElementById('trend-ranked').innerHTML = list.slice(0, 5).map((s, i) => `
+                <li class="flex gap-4 items-center p-4 cursor-pointer group hover:bg-gray-50 transition first:rounded-t-2xl last:rounded-b-2xl" onclick="openStory(${s.id})">
+                    <span class="text-3xl font-extrabold w-9 text-center ${i === 0 ? 'text-[#ff5533]' : 'text-gray-200 group-hover:text-gray-400'} transition">${String(i + 1).padStart(2, '0')}</span>
+                    <div class="w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">${imgTag(s.img, 'w-full h-full object-cover group-hover:scale-110 transition-transform duration-500')}</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-0.5"><span style="color:${divColors[s.div].base}">${s.district}</span><span>·</span><span>${s.type}</span></div>
+                        <h4 class="text-sm font-bold text-gray-800 leading-snug group-hover:text-[#ff5533] transition line-clamp-2">${s.title}</h4>
+                        <div class="flex items-center gap-3 text-[11px] text-gray-400 mt-1">
+                            <span><i class="fa-regular fa-eye mr-1"></i>${fmtViews(s.views)}</span>
+                            <span class="text-green-600 font-semibold"><i class="fa-solid fa-caret-up mr-0.5"></i>${s.trend}%</span>
+                        </div>
+                    </div>
+                </li>`).join('');
+
+            // Rail: everything else
+            const rest = list.slice(5).length ? list.slice(5) : byTrending().filter(s => !list.slice(0, 5).includes(s));
+            document.getElementById('trend-rail').innerHTML = rest.map(s => `
+                <div class="snap-start flex-shrink-0 w-64 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden cursor-pointer group" onclick="openStory(${s.id})">
+                    <div class="h-36 overflow-hidden bg-gray-100">${imgTag(s.img, 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-500')}</div>
+                    <div class="p-4">
+                        <div class="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1"><span style="color:${divColors[s.div].base}">${s.district}</span> · ${s.date}</div>
+                        <h4 class="text-sm font-bold text-gray-800 leading-snug group-hover:text-[#ff5533] transition line-clamp-2">${s.title}</h4>
+                    </div>
+                </div>`).join('');
+
+            goTrend(0);
         }
+
+        function goTrend(i) {
+            const slides = document.querySelectorAll('#trend-feature .trend-slide');
+            if (!slides.length) return;
+            trendIndex = (i + slides.length) % slides.length;
+            slides.forEach((s, k) => s.classList.toggle('active', k === trendIndex));
+            document.querySelectorAll('#trend-feature .trend-bar').forEach((b, k) => {
+                b.classList.remove('running', 'done');
+                void b.offsetWidth;
+                if (k < trendIndex) b.classList.add('done');
+                if (k === trendIndex) { b.style.setProperty('--dur', TREND_MS + 'ms'); b.classList.add('running'); }
+            });
+            const bar = document.querySelector('#trend-feature .trend-bar.running > span');
+            clearTimeout(trendTimer);
+            if (bar && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                bar.onanimationend = () => goTrend(trendIndex + 1);
+            }
+        }
+
+        function scrollRail(dir) {
+            const rail = document.getElementById('trend-rail');
+            rail.scrollBy({ left: dir * 280, behavior: 'smooth' });
+        }
+
+        function jumpToDistrict(name) {
+            const d = districtsData.find(x => x.name === name);
+            if (!d) return;
+            switchPage('map');
+            renderSelectedCard(d.id);
+            const p = document.getElementById(`map-${d.id}`);
+            if (p) {
+                document.querySelectorAll('#bd-map path.selected').forEach(x => x.classList.remove('selected'));
+                p.classList.add('selected'); p.parentNode.appendChild(p);
+                selectedDistrictId = d.id;
+                document.getElementById('map-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        // --- STORY READER ---
+        function openStory(id) {
+            const s = newsData.find(n => n.id === id);
+            if (!s) return;
+            const related = newsData.filter(n => n.id !== s.id && (n.div === s.div || n.type === s.type)).slice(0, 3);
+            document.getElementById('story-body').innerHTML = `
+                <button onclick="closeStory()" aria-label="Close" class="absolute top-4 right-4 z-10 bg-white/90 hover:bg-white text-gray-800 hover:text-red-500 w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+                <div class="h-64 md:h-80 relative bg-gray-200">${imgTag(s.img, 'w-full h-full object-cover', s.title)}</div>
+                <div class="p-6 md:p-8">
+                    <div class="flex flex-wrap items-center gap-2 text-xs mb-3">
+                        <span class="bg-[#ff5533] text-white font-bold px-2 py-0.5 rounded">${s.type}</span>
+                        <span class="font-semibold" style="color:${divColors[s.div].base}"><i class="fa-solid fa-location-dot mr-1"></i>${s.district}, ${s.div}</span>
+                        <span class="text-gray-400">· ${s.date} · ${s.read} min read · ${fmtViews(s.views)} reads</span>
+                    </div>
+                    <h2 class="text-3xl font-extrabold text-gray-900 leading-tight mb-4">${s.title}</h2>
+                    <p class="text-lg text-gray-600 mb-4">${s.desc}</p>
+                    ${s.body.split('\n\n').map(par => `<p class="text-gray-700 leading-relaxed mb-4">${par}</p>`).join('')}
+                    <div class="flex flex-wrap gap-3 mt-6">
+                        <button onclick="closeStory(); jumpToDistrict('${s.district}')" class="px-4 py-2 rounded-full bg-gray-900 text-white text-sm font-semibold hover:bg-black transition"><i class="fa-solid fa-map mr-1"></i>Show ${s.district} on map</button>
+                        <button onclick="closeStory(); openDistrictModal(${(districtsData.find(d => d.name === s.district) || {}).id})" class="px-4 py-2 rounded-full border border-gray-200 text-sm font-semibold hover:border-[#ff5533] hover:text-[#ff5533] transition">District guide</button>
+                    </div>
+                    ${related.length ? `<div class="mt-8 pt-6 border-t border-gray-100">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Related stories</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            ${related.map(r => `<button onclick="openStory(${r.id})" class="text-left group"><div class="h-20 rounded-lg overflow-hidden bg-gray-100 mb-2">${imgTag(r.img, 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-500')}</div><span class="text-xs font-bold text-gray-800 group-hover:text-[#ff5533] leading-snug line-clamp-2">${r.title}</span></button>`).join('')}
+                        </div>
+                    </div>` : ''}
+                </div>`;
+            document.getElementById('story-body').scrollTop = 0;
+            document.getElementById('story-modal').classList.add('open');
+        }
+        function closeStory() { document.getElementById('story-modal').classList.remove('open'); }
 
         function initNewsPortal() {
             const heroContainer = document.getElementById('news-hero');
             const mainStory = newsData[0];
             const sideStories = newsData.slice(1, 3);
             let heroHTML = `
-                <div class="news-hero-card relative h-full rounded-2xl overflow-hidden cursor-pointer group shadow-md">
-                    <img src="${mainStory.img}" class="news-hero-img w-full h-full object-cover absolute inset-0">
+                <div class="news-hero-card relative h-full rounded-2xl overflow-hidden cursor-pointer group shadow-md" onclick="openStory(${mainStory.id})">
+                    ${imgTag(mainStory.img, 'news-hero-img w-full h-full object-cover absolute inset-0', mainStory.title)}
                     <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
                     <div class="absolute bottom-0 left-0 p-6 text-white w-full">
                         <span class="bg-[#ff5533] px-2 py-1 text-xs font-bold rounded mb-2 inline-block">${mainStory.type}</span>
@@ -423,8 +821,8 @@
                 <div class="grid grid-rows-2 gap-4 h-full">`;
             sideStories.forEach(s => {
                 heroHTML += `
-                    <div class="news-hero-card relative rounded-2xl overflow-hidden cursor-pointer group shadow-sm">
-                        <img src="${s.img}" class="news-hero-img w-full h-full object-cover absolute inset-0">
+                    <div class="news-hero-card relative rounded-2xl overflow-hidden cursor-pointer group shadow-sm" onclick="openStory(${s.id})">
+                        ${imgTag(s.img, 'news-hero-img w-full h-full object-cover absolute inset-0', s.title)}
                         <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent"></div>
                         <div class="absolute bottom-0 left-0 p-4 text-white">
                             <span class="bg-white/20 backdrop-blur px-2 py-0.5 text-[10px] font-bold rounded mb-1 inline-block">${s.type}</span>
@@ -437,12 +835,12 @@
 
             const filterContainer = document.getElementById('news-filters-page');
             filterContainer.innerHTML = "";
-            ['All', 'Dhaka', 'Chittagong', 'Sylhet', 'Khulna'].forEach(cat => {
+            ['All', ...divisions.filter(d => newsData.some(n => n.div === d))].forEach(cat => {
                 const btn = document.createElement('button');
-                btn.className = `filter-btn px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 hover:bg-gray-50 transition ${cat === 'All' ? 'active' : 'bg-white text-gray-600'}`;
+                btn.className = `filter-btn trend-chip px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 hover:bg-gray-50 transition bg-white text-gray-600 ${cat === 'All' ? 'active' : ''}`;
                 btn.innerText = cat;
                 btn.onclick = () => {
-                    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active', 'bg-[#ff5533]', 'text-white'));
+                    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
                     btn.classList.add('active');
                     renderFeed(cat);
                 };
@@ -456,8 +854,8 @@
             feed.innerHTML = "";
             (filter === 'All' ? newsData : newsData.filter(n => n.div === filter)).forEach(news => {
                 feed.innerHTML += `
-                    <div class="news-card-standard flex gap-4 p-4 bg-white rounded-xl border border-gray-100 hover:border-orange-100 cursor-pointer">
-                        <div class="w-24 h-24 flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 relative"><img src="${news.img}" class="w-full h-full object-cover"></div>
+                    <div class="news-card-standard flex gap-4 p-4 bg-white rounded-xl border border-gray-100 hover:border-orange-100 cursor-pointer" onclick="openStory(${news.id})">
+                        <div class="w-24 h-24 flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 relative">${imgTag(news.img, 'w-full h-full object-cover')}</div>
                         <div class="flex flex-col justify-center">
                             <div class="flex items-center gap-2 mb-1 text-xs text-gray-400"><span class="font-bold text-[#ff5533]">${news.type}</span><span>•</span><span>${news.date}</span></div>
                             <h4 class="text-base font-bold text-gray-800 leading-snug mb-1 hover:text-[#ff5533] transition">${news.title}</h4>
@@ -467,9 +865,8 @@
             });
             const trending = document.getElementById('trending-list');
             trending.innerHTML = "";
-            [1,2,3].forEach((i) => {
-                const item = newsData[newsData.length - i];
-                trending.innerHTML += `<li class="flex gap-3 items-center cursor-pointer group"><span class="text-2xl font-bold text-gray-200 group-hover:text-[#ff5533] transition">0${i}</span><div><span class="text-[10px] font-bold text-gray-400 uppercase tracking-wide">${item.div}</span><h5 class="text-sm font-bold text-gray-700 leading-tight group-hover:text-black transition">${item.title}</h5></div></li>`;
+            byTrending().slice(0, 5).forEach((item, idx) => {
+                trending.innerHTML += `<li class="flex gap-3 items-center cursor-pointer group" onclick="openStory(${item.id})"><span class="text-2xl font-bold text-gray-200 group-hover:text-[#ff5533] transition">0${idx + 1}</span><div><span class="text-[10px] font-bold text-gray-400 uppercase tracking-wide">${item.district} · ${fmtViews(item.views)} reads</span><h5 class="text-sm font-bold text-gray-700 leading-tight group-hover:text-black transition">${item.title}</h5></div></li>`;
             });
         }
 
@@ -495,9 +892,14 @@
         function toggleDistrict(id) {
             visitedDistricts.has(id) ? visitedDistricts.delete(id) : visitedDistricts.add(id);
             document.querySelectorAll(`input[id^='chk-']`).forEach(chk => { if(parseInt(chk.id.split('-')[1]) === id) chk.checked = visitedDistricts.has(id); });
-            updateScore(); saveState();
+            updateScore(); saveState(); paintMap();
         }
-        function clearAll() { visitedDistricts.clear(); loadState(); saveState(); }
+        function clearAll() {
+            if (visitedDistricts.size && !confirm('Clear all visited districts?')) return;
+            visitedDistricts.clear(); saveState();
+            districtsData.forEach(d => { const chk = document.getElementById(`chk-${d.id}`); if (chk) chk.checked = false; });
+            updateScore(); paintMap();
+        }
         function updateScore() {
             const pct = Math.round((visitedDistricts.size / districtsData.length) * 100);
             document.getElementById('score-count').innerText = visitedDistricts.size;
@@ -509,7 +911,7 @@
             const saved = localStorage.getItem('visitedDistricts');
             if (saved) JSON.parse(saved).forEach(id => visitedDistricts.add(id));
             districtsData.forEach(d => { const chk = document.getElementById(`chk-${d.id}`); if(chk) chk.checked = visitedDistricts.has(d.id); });
-            updateScore();
+            updateScore(); paintMap();
         }
 
         // --- DISTRICTS INFO PAGE (Color & Modal Logic) ---
@@ -567,9 +969,17 @@
             setTimeout(() => { document.getElementById('modal-map').src = ""; }, 300); // Clear map to stop processing
         }
 
-        // Close modal on click outside
+        // Close modals on click outside / Escape
         document.getElementById('district-modal').addEventListener('click', (e) => {
             if (e.target === document.getElementById('district-modal')) closeModal();
+        });
+        document.getElementById('story-modal').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('story-modal')) closeStory();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (document.getElementById('story-modal').classList.contains('open')) closeStory();
+            else if (document.getElementById('district-modal').classList.contains('open')) closeModal();
         });
 
         // --- AI LOGIC ---
